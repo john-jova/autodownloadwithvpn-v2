@@ -1,0 +1,39 @@
+{
+  "VPN": {
+    "Host": "your-vpn-server.example.com",
+    "Port": "443",
+    "User": "your-vpn-username",
+    "CredentialFile": "C:\\Scripts\\rsync_credentials.xml"
+  },
+  "Rsync": {
+    "Server": "10.0.0.1",
+    "Port": "873",
+    "Module": "Backup"
+  },
+  "Transfer": {
+    "SourceFile": "your-backup-file.vbk",
+    "DestPath": "E:\\YourDestination",
+    "WSLDestPath": "/mnt/e/YourDestination"
+  },
+  "Schedule": {
+    "AllowedStartTime": "08:00",
+    "AllowedEndTime": "02:00",
+    "EnforceSchedule": true,
+    "TaskSchedulerStartTime": "08:00"
+  },
+  "Monitoring": {
+    "Port": 8080,
+    "LogTailLines": 100
+  },
+  "Paths": {
+    "LogDirectory": "C:\\Logs",
+    "MotionProPath": "C:\\Program Files\\Array Networks\\MotionPro VPN Client\\MotionPro.exe",
+    "StatusFile": "C:\\Logs\\rsync_status.json",
+    "MetricsFile": "C:\\Logs\\rsync_metrics.json"
+  },
+  "Settings": {
+    "MaxMetricsHistory": 100,
+    "UseCredentialFile": true,
+    "TaskName": "AutoDownloadWithVPN"
+  }
+}

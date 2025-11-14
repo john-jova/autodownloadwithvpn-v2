@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rsync Transfer Monitor</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        header {
+            text-align: center;
+            color: white;
+            margin-bottom: 30px;
+        }
+
+        header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+
+        header p {
+            font-size: 1.1em;
+            opacity: 0.9;
+        }
+
+        .dashboard {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+
+        .card {
+            background: white;
+            border-radius: 12px;
+            padding: 25px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+        }
+
+        .card h2 {
+            font-size: 1.5em;
+            margin-bottom: 20px;
+            color: #333;
+            border-bottom: 3px solid #667eea;
+            padding-bottom: 10px;
+        }
+
+        .status-indicator {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 15px;
+            padding: 12px;
+            background: #f8f9fa;
+            border-radius: 8px;
+        }
+
+        .status-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            animation: pulse 2s infinite;
+        }
+
+        .status-dot.connected {
+            background: #28a745;
+        }
+
+        .status-dot.disconnected {
+            background: #dc3545;
+        }
+
+        .status-dot.warning {
+            background: #ffc107;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .stat-value {
+            font-size: 2em;
+            font-weight: bold;
+            color: #667eea;
+            margin: 10px 0;
+        }
+
+        .stat-label {
+            color: #666;
+            font-size: 0.9em;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .progress-container {
+            margin: 20px 0;
+        }
+
+        .progress-bar {
+            width: 100%;
+            height: 30px;
+            background: #e9ecef;
+            border-radius: 15px;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+            transition: width 0.5s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: bold;
+        }
+
+        .transfer-info {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 15px;
+            margin-top: 15px;
+        }
+
+        .info-item {
+            padding: 10px;
+            background: #f8f9fa;
+            border-radius: 6px;
+        }
+
+        .info-label {
+            font-size: 0.85em;
+            color: #666;
+            margin-bottom: 5px;
+        }
+
+        .info-value {
+            font-size: 1.2em;
+            font-weight: bold;
+            color: #333;
+        }
+
+        .chart-container {
+            position: relative;
+            height: 300px;
+            margin-top: 20px;
+        }
+
+        .summary-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 15px;
+        }
+
+        .summary-item {
+            text-align: center;
+            padding: 15px;
+            background: #f8f9fa;
+            border-radius: 8px;
+        }
+
+        .summary-number {
+            font-size: 2em;
+            font-weight: bold;
+            color: #667eea;
+        }
+
+        .summary-label {
+            color: #666;
+            font-size: 0.9em;
+            margin-top: 5px;
+        }
+
+        .logs-container {
+            background: #1e1e1e;
+            color: #d4d4d4;
+            padding: 15px;
+            border-radius: 8px;
+            font-family: 'Courier New', monospace;
+            font-size: 0.85em;
+            max-height: 400px;
+            overflow-y: auto;
+            line-height: 1.6;
+        }
+
+        .log-line {
+            padding: 2px 0;
+        }
+
+        .log-line.error {
+            color: #f48771;
+        }
+
+        .log-line.success {
+            color: #89d185;
+        }
+
+        .log-line.warning {
+            color: #d7ba7d;
+        }
+
+        .state-badge {
+            display: inline-block;
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 0.85em;
+            font-weight: bold;
+            text-transform: uppercase;
+        }
+
+        .state-idle { background: #6c757d; color: white; }
+        .state-connecting { background: #ffc107; color: #333; }
+        .state-transferring { background: #28a745; color: white; }
+        .state-verifying { background: #17a2b8; color: white; }
+        .state-completed { background: #28a745; color: white; }
+        .state-failed { background: #dc3545; color: white; }
+        .state-paused { background: #ff9800; color: white; }
+
+        .last-update {
+            text-align: center;
+            color: white;
+            margin-top: 20px;
+            font-size: 0.9em;
+            opacity: 0.8;
+        }
+
+        @media (max-width: 768px) {
+            .dashboard {
+                grid-template-columns: 1fr;
+            }
+
+            .transfer-info,
+            .summary-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🚀 Rsync Transfer Monitor</h1>
+            <p>Real-time monitoring and historical metrics</p>
+        </header>
+
+        <div class="dashboard">
+            <!-- Current Status Card -->
+            <div class="card">
+                <h2>📊 Current Status</h2>
+                <div id="currentState"></div>
+                <div class="status-indicator">
+                    <div class="status-dot" id="vpnDot"></div>
+                    <span id="vpnStatus">VPN Status: Checking...</span>
+                </div>
+                <div class="status-indicator">
+                    <div class="status-dot" id="scheduleDot"></div>
+                    <span id="scheduleStatus">Schedule: Checking...</span>
+                </div>
+            </div>
+
+            <!-- Transfer Progress Card -->
+            <div class="card">
+                <h2>📦 Transfer Progress</h2>
+                <div id="transferInfo">
+                    <p style="text-align: center; color: #999; padding: 20px;">No active transfer</p>
+                </div>
+            </div>
+
+            <!-- Statistics Summary Card -->
+            <div class="card">
+                <h2>📈 Statistics Summary</h2>
+                <div class="summary-grid" id="summaryGrid">
+                    <div class="summary-item">
+                        <div class="summary-number" id="totalSessions">0</div>
+                        <div class="summary-label">Total Sessions</div>
+                    </div>
+                    <div class="summary-item">
+                        <div class="summary-number" id="completedSessions">0</div>
+                        <div class="summary-label">Completed</div>
+                    </div>
+                    <div class="summary-item">
+                        <div class="summary-number" id="totalDataGB">0 GB</div>
+                        <div class="summary-label">Total Data</div>
+                    </div>
+                    <div class="summary-item">
+                        <div class="summary-number" id="avgSpeed">0 Mbps</div>
+                        <div class="summary-label">Avg Speed</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Speed Chart -->
+        <div class="card">
+            <h2>📉 Transfer Speed History (Last 10 Sessions)</h2>
+            <div class="chart-container">
+                <canvas id="speedChart"></canvas>
+            </div>
+        </div>
+
+        <!-- Recent Logs -->
+        <div class="card">
+            <h2>📝 Recent Logs</h2>
+            <div class="logs-container" id="logsContainer">
+                <p>Loading logs...</p>
+            </div>
+        </div>
+
+        <div class="last-update">
+            Last updated: <span id="lastUpdate">Never</span> | Auto-refresh every 30 seconds <span id="refreshIndicator" style="opacity: 0;">🔄</span>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = '';
+        let speedChart = null;
+
+        // Initialize chart
+        function initChart() {
+            const ctx = document.getElementById('speedChart').getContext('2d');
+            speedChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: 'Avg Speed (Mbps)',
+                        data: [],
+                        backgroundColor: 'rgba(102, 126, 234, 0.8)',
+                        borderColor: 'rgba(102, 126, 234, 1)',
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            title: {
+                                display: true,
+                                text: 'Speed (Mbps)'
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // Fetch current status
+        async function fetchStatus() {
+            try {
+                const response = await fetch(`${API_BASE}/api/status?_t=${Date.now()}`, {
+                    cache: 'no-store'
+                });
+                const status = await response.json();
+                updateStatusDisplay(status);
+            } catch (error) {
+                console.error('Error fetching status:', error);
+                showError('Failed to fetch status');
+            }
+        }
+
+        // Fetch metrics summary
+        async function fetchSummary() {
+            try {
+                const response = await fetch(`${API_BASE}/api/summary?_t=${Date.now()}`, {
+                    cache: 'no-store'
+                });
+                const summary = await response.json();
+                updateSummaryDisplay(summary);
+            } catch (error) {
+                console.error('Error fetching summary:', error);
+                showError('Failed to fetch summary');
+            }
+        }
+
+        // Fetch metrics for chart
+        async function fetchMetrics() {
+            try {
+                const response = await fetch(`${API_BASE}/api/metrics?last=10&_t=${Date.now()}`, {
+                    cache: 'no-store'
+                });
+                const metrics = await response.json();
+                updateSpeedChart(metrics);
+            } catch (error) {
+                console.error('Error fetching metrics:', error);
+                showError('Failed to fetch metrics');
+            }
+        }
+
+        // Fetch logs
+        async function fetchLogs() {
+            try {
+                const response = await fetch(`${API_BASE}/api/logs?_t=${Date.now()}`, {
+                    cache: 'no-store'
+                });
+                const data = await response.json();
+                updateLogsDisplay(data.lines || []);
+            } catch (error) {
+                console.error('Error fetching logs:', error);
+                showError('Failed to fetch logs');
+            }
+        }
+
+        // Show error message
+        function showError(message) {
+            console.error(message);
+            // Could add UI notification here if needed
+        }
+
+        // Update status display
+        function updateStatusDisplay(status) {
+            // State badge
+            const stateEl = document.getElementById('currentState');
+            stateEl.innerHTML = `<span class="state-badge state-${status.state}">${status.state}</span>`;
+
+            // VPN status
+            const vpnDot = document.getElementById('vpnDot');
+            const vpnStatus = document.getElementById('vpnStatus');
+            if (status.vpn_connected) {
+                vpnDot.className = 'status-dot connected';
+                vpnStatus.textContent = 'VPN: Connected';
+            } else {
+                vpnDot.className = 'status-dot disconnected';
+                vpnStatus.textContent = 'VPN: Disconnected';
+            }
+
+            // Schedule status
+            const scheduleDot = document.getElementById('scheduleDot');
+            const scheduleStatus = document.getElementById('scheduleStatus');
+            if (status.schedule) {
+                if (status.schedule.in_window) {
+                    scheduleDot.className = 'status-dot connected';
+                    scheduleStatus.textContent = `Schedule: In window (${status.schedule.window_start} - ${status.schedule.window_end})`;
+                } else {
+                    scheduleDot.className = 'status-dot warning';
+                    scheduleStatus.textContent = `Schedule: Outside window (${status.schedule.window_start} - ${status.schedule.window_end})`;
+                }
+            } else {
+                scheduleDot.className = 'status-dot';
+                scheduleStatus.textContent = 'Schedule: Not configured';
+            }
+
+            // Transfer info
+            const transferInfo = document.getElementById('transferInfo');
+            if (status.transfer) {
+                const t = status.transfer;
+                transferInfo.innerHTML = `
+                    <div class="info-item" style="grid-column: 1 / -1;">
+                        <div class="info-label">File</div>
+                        <div class="info-value" style="font-size: 1em; word-break: break-all;">${t.source_file}</div>
+                    </div>
+                    <div class="transfer-info">
+                        <div class="info-item">
+                            <div class="info-label">Transferred</div>
+                            <div class="info-value">${t.transferred_gb.toFixed(2)} GB</div>
+                        </div>
+                        <div class="info-item">
+                            <div class="info-label">Speed</div>
+                            <div class="info-value">${t.speed_mbps.toFixed(2)} Mbps</div>
+                        </div>
+                    </div>
+                `;
+            } else {
+                transferInfo.innerHTML = '<p style="text-align: center; color: #999; padding: 20px;">No active transfer</p>';
+            }
+        }
+
+        // Update summary display
+        function updateSummaryDisplay(summary) {
+            document.getElementById('totalSessions').textContent = summary.total_sessions || 0;
+            document.getElementById('completedSessions').textContent = summary.completed || 0;
+            document.getElementById('totalDataGB').textContent = `${(summary.total_data_gb || 0).toFixed(1)} GB`;
+            document.getElementById('avgSpeed').textContent = `${(summary.avg_speed_mbps || 0).toFixed(1)} Mbps`;
+        }
+
+        // Update speed chart
+        function updateSpeedChart(metrics) {
+            if (!speedChart) return;
+
+            // Handle case where metrics is not an array
+            const metricsArray = Array.isArray(metrics) ? metrics : [];
+
+            const labels = metricsArray.map(m => {
+                const date = new Date(m.start_time);
+                return date.toLocaleString();
+            });
+
+            const speeds = metricsArray.map(m => m.avg_speed_mbps || 0);
+
+            speedChart.data.labels = labels;
+            speedChart.data.datasets[0].data = speeds;
+            speedChart.update();
+        }
+
+        // Update logs display
+        function updateLogsDisplay(lines) {
+            const container = document.getElementById('logsContainer');
+            if (!lines || lines.length === 0) {
+                container.innerHTML = '<p style="color: #999;">No logs available</p>';
+                return;
+            }
+
+            // Check if logs are disabled
+            if (lines.length === 1 && lines[0].includes('disabled')) {
+                container.innerHTML = '<p style="color: #ff9800;">📋 Log viewing temporarily disabled to prevent server hangs.</p><p style="color: #999; font-size: 0.9em;">Logs are being written normally. View them directly at: C:\\Logs\\rsync_transfer_YYYYMMDD.log</p>';
+                return;
+            }
+
+            const html = lines.map(line => {
+                let className = 'log-line';
+                if (line.includes('[ERROR]')) className += ' error';
+                else if (line.includes('[SUCCESS]')) className += ' success';
+                else if (line.includes('[WARNING]')) className += ' warning';
+                return `<div class="${className}">${escapeHtml(line)}</div>`;
+            }).join('');
+
+            container.innerHTML = html;
+            container.scrollTop = container.scrollHeight;
+        }
+
+        // Escape HTML
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // Update all data
+        async function updateAll() {
+            // Show refresh indicator
+            const indicator = document.getElementById('refreshIndicator');
+            indicator.style.opacity = '1';
+            indicator.style.transition = 'opacity 0.3s';
+
+            await Promise.all([
+                fetchStatus(),
+                fetchSummary(),
+                fetchMetrics(),
+                fetchLogs()
+            ]);
+
+            document.getElementById('lastUpdate').textContent = new Date().toLocaleTimeString();
+
+            // Hide refresh indicator
+            setTimeout(() => {
+                indicator.style.opacity = '0';
+            }, 500);
+        }
+
+        // Initialize
+        window.addEventListener('load', () => {
+            initChart();
+            updateAll();
+            setInterval(updateAll, 30000); // Refresh every 30 seconds
+        });
+    </script>
+</body>
+</html>
