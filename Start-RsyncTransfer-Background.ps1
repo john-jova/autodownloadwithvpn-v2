@@ -39,7 +39,7 @@ try {
     # Start the transfer script in a new window (minimized)
     # We use -WindowStyle Minimized instead of Hidden so user can see it's running
     $process = Start-Process -FilePath "powershell.exe" `
-        -ArgumentList "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$transferScript`"", "-SourceFile", $SourceFile, "-UseCredentialFile", "`$true" `
+        -ArgumentList "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$transferScript`"", "-SourceFile", "`"$SourceFile`"", "-UseCredentialFile" `
         -WindowStyle Minimized `
         -PassThru
 
