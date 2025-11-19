@@ -1,92 +1,194 @@
 # Auto Download with VPN
 
-Automated file transfer system using rsync over VPN with Windows Task Scheduler integration and web-based monitoring dashboard.
+Automated file transfer system with **dual protocol support** (Rsync & HTTP/HTTPS) over VPN, featuring Windows Task Scheduler integration and web-based monitoring dashboard.
+
+## 🚀 **NEW: HTTP/HTTPS Support - Solves Unstable VPN Resume Problem!**
+
+**The Problem**: With rsync --inplace, resuming a 300GB download takes 3 hours of verification. With an unstable VPN disconnecting 2-4 times/day, you waste 6-12 hours just on verification!
+
+**The Solution**: HTTP/HTTPS protocol with instant resume (5-10 seconds) using aria2c/wget/curl. **Saves 6-20 hours per 500GB download!**
+
+See [Protocol Comparison](docs/PROTOCOL_COMPARISON.md) for details.
 
 ## Features
 
+- **🆕 Dual Protocol Support**: Choose between Rsync or HTTP/HTTPS
+  - **Rsync**: Traditional daemon protocol (stable connections)
+  - **HTTP/HTTPS**: Instant resume, perfect for unstable VPN (RECOMMENDED)
+- **⚡ Instant Resume**: HTTP protocol resumes in 5-10 seconds (vs 3 hours with rsync)
 - **Automated Daily Transfers**: Schedule file downloads at specific times using Windows Task Scheduler
 - **VPN Management**: Automatic VPN connection/reconnection with MotionPro
 - **Resume Capability**: True block-level resume for interrupted large file transfers
+- **Multiple Download Tools**: Supports aria2c (best), wget, and curl
 - **Web Dashboard**: Real-time monitoring at http://localhost:8080
 - **Schedule Enforcement**: Configure allowed transfer windows (e.g., 08:00 - 02:00)
 - **Secure Credentials**: Encrypted credential storage using Windows DPAPI
+- **Integrity Verification**: SHA256 checksum verification for HTTP downloads
 
 ## Quick Start
 
+### 🎯 Choose Your Protocol
+
+**Use HTTP/HTTPS if:**
+- VPN is unstable (2+ disconnects/day) ✅ **RECOMMENDED**
+- Downloading large files (>100GB)
+- Want instant resume (5-10 seconds)
+- Server has web server (nginx/Apache/IIS)
+
+**Use Rsync if:**
+- VPN connection is very stable
+- Already have rsync daemon
+- Need delta sync capability
+
+See [Protocol Comparison](docs/PROTOCOL_COMPARISON.md) for detailed comparison.
+
+---
+
 ### Prerequisites
 
+**Client (Windows):**
 1. **Windows with WSL2** (Ubuntu recommended)
 2. **PowerShell 5.1+**
 3. **MotionPro VPN Client** installed
+
+**For Rsync Protocol:**
 4. **rsync** installed in WSL: `sudo apt install rsync cifs-utils -y`
+
+**For HTTP/HTTPS Protocol (recommended):**
+4. **aria2c** installed in WSL: `sudo apt install aria2 -y` (or wget/curl)
+
+**Server:**
+- For HTTP/HTTPS: See [HTTP Server Setup Guide](docs/HTTP_SERVER_SETUP.md)
+- For Rsync: rsync daemon configured
 
 ### Installation
 
 1. Clone this repository:
    ```powershell
-   git clone https://github.com/john-jova/autodownloadwithvpn.git
-   cd autodownloadwithvpn
+   git clone https://github.com/john-jova/autodownloadwithvpn-v2.git
+   cd autodownloadwithvpn-v2
    ```
 
-2. Save your VPN credentials:
+2. Create configuration file:
    ```powershell
-   .\RsyncTransferWithVPN.ps1 -VPNPassword 'your_vpn_password' -SaveCredentials
+   Copy-Item config.template.json config.json
+   notepad config.json  # Edit with your settings
    ```
 
-3. Install Task Scheduler auto-start (runs as Administrator):
+3. **Configure for HTTP/HTTPS** (recommended) or Rsync:
+
+   **For HTTP/HTTPS** (instant resume):
+   ```json
+   {
+     "Protocol": { "Type": "http" },
+     "HTTP": {
+       "BaseUrl": "http://10.0.0.1:8080",
+       "SourcePath": "/backups"
+     },
+     "Transfer": {
+       "SourceFile": "backup-file.vbk",
+       "DestPath": "E:\\Downloads"
+     }
+   }
+   ```
+
+   **For Rsync** (traditional):
+   ```json
+   {
+     "Protocol": { "Type": "rsync" },
+     "Rsync": {
+       "Server": "10.0.0.1",
+       "Port": "873",
+       "Module": "Backup"
+     }
+   }
+   ```
+
+4. Save your VPN credentials:
+   ```powershell
+   .\HttpTransferWithVPN.ps1 -VPNPassword 'your_password' -SaveCredentials
+   # Or for rsync:
+   .\RsyncTransferWithVPN.ps1 -VPNPassword 'your_password' -SaveCredentials
+   ```
+
+5. Install Task Scheduler auto-start (runs as Administrator):
    ```powershell
    .\Install-TaskScheduler.ps1
    ```
 
-4. Done! The system will automatically start daily at 08:00 AM.
+6. Done! The system will automatically start daily at 08:00 AM.
 
 ### Manual Start
 
 To start manually without Task Scheduler:
 
 ```powershell
-# Start everything
+# Start everything (auto-detects protocol from config.json)
 .\Start-AutoDownload.ps1
 
 # Or start components separately:
 .\Start-MonitoringServer.ps1        # Web dashboard only
-.\RsyncTransferWithVPN.ps1          # Transfer only
+.\HttpTransferWithVPN.ps1           # HTTP/HTTPS transfer
+.\RsyncTransferWithVPN.ps1          # Rsync transfer
+
+# Stop all processes
+.\Stop-AutoDownload.ps1
 ```
 
 ### Access Monitoring Dashboard
 
 Open your browser to: **http://localhost:8080**
 
+---
+
+## 📚 Documentation
+
+- **[HTTP Server Setup Guide](docs/HTTP_SERVER_SETUP.md)** - Set up nginx/Apache/IIS for HTTP downloads
+- **[Protocol Comparison](docs/PROTOCOL_COMPARISON.md)** - Rsync vs HTTP/HTTPS detailed comparison
+- **[Example Configurations](examples/)** - nginx and Apache config files
+
+**Legacy Documentation:**
+- [Task Scheduler Setup](doc/TASK_SCHEDULER_SETUP.md)
+- [Monitoring System](doc/MONITORING.md)
+- [Rsync Troubleshooting](doc/RSYNC_MOUNT_FIX_GUIDE.md)
+
 ## Project Structure
 
 ```
-autodownloadwithvpn/
+autodownloadwithvpn-v2/
 ├── Main Scripts (Root)
 │   ├── Install-TaskScheduler.ps1              # Auto-install Task Scheduler task
-│   ├── Start-AutoDownload.ps1                 # Master startup script
+│   ├── Start-AutoDownload.ps1                 # Master startup script (protocol-aware)
+│   ├── Stop-AutoDownload.ps1                  # Stop all download processes
 │   ├── Start-MonitoringServer-Background.ps1  # Background monitoring server
-│   ├── Start-RsyncTransfer-Background.ps1     # Background transfer script
+│   ├── Start-RsyncTransfer-Background.ps1     # Background rsync transfer
 │   ├── Start-MonitoringServer.ps1             # Monitoring web server
-│   ├── RsyncTransferWithVPN.ps1               # Main transfer script
+│   ├── RsyncTransferWithVPN.ps1               # Rsync transfer script
+│   ├── HttpTransferWithVPN.ps1                # 🆕 HTTP/HTTPS transfer script
 │   ├── Monitoring.psm1                        # Monitoring module
-│   └── dashboard.html                         # Web dashboard UI
+│   ├── dashboard.html                         # Web dashboard UI
+│   ├── config.template.json                   # Configuration template
+│   └── config.json                            # Your configuration (git-ignored)
 │
-├── doc/                                       # Documentation
+├── docs/                                      # 🆕 New documentation
+│   ├── HTTP_SERVER_SETUP.md                   # HTTP/HTTPS server setup guide
+│   └── PROTOCOL_COMPARISON.md                 # Rsync vs HTTP comparison
+│
+├── examples/                                  # 🆕 Example configurations
+│   ├── nginx-fileserver.conf                  # Nginx config example
+│   └── apache-fileserver.conf                 # Apache config example
+│
+├── doc/                                       # Legacy documentation
 │   ├── TASK_SCHEDULER_SETUP.md               # Task Scheduler setup guide
 │   ├── MONITORING.md                          # Monitoring system docs
 │   ├── RSYNC_MOUNT_FIX_GUIDE.md              # Rsync troubleshooting
 │   └── WSL_SUDO_HANGING_FIX.md               # WSL sudo issues
 │
 ├── troubleshoot/                              # Troubleshooting scripts
-│   ├── Debug-NetUse.ps1                       # Debug network mapping
-│   ├── Diagnose-SudoFix.ps1                   # Diagnose sudo issues
-│   ├── Test-DirectMount-Fixed.ps1             # Test WSL mounting
-│   ├── Test-WSL-UNC-Access.ps1                # Test WSL UNC paths
-│   └── Restart-WSLAndVerify.ps1               # WSL restart helper
+│   └── ...                                    # Various troubleshooting tools
 │
 └── archive/                                   # Archived/deprecated scripts
-    ├── Fix-SudoPassword-Simple.ps1
-    └── Setup-WSLSudoMount.ps1
+    └── ...
 ```
 
 ## Main Scripts

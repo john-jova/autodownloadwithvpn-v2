@@ -1,4 +1,8 @@
 {
+  "Protocol": {
+    "Type": "http",
+    "_comment": "Options: 'rsync' or 'http'. HTTP/HTTPS recommended for unstable VPN (instant resume, no verification overhead)"
+  },
   "VPN": {
     "Host": "your-vpn-server.example.com",
     "Port": "443",
@@ -6,14 +10,51 @@
     "CredentialFile": "C:\\Scripts\\rsync_credentials.xml"
   },
   "Rsync": {
+    "Enabled": true,
     "Server": "10.0.0.1",
     "Port": "873",
-    "Module": "Backup"
+    "Module": "Backup",
+    "ResumeMode": "inplace",
+    "_comment": "Used when Protocol.Type = 'rsync'. ResumeMode: 'inplace' (safe, slow) or 'append' (fast, risky)"
+  },
+  "HTTP": {
+    "Enabled": true,
+    "BaseUrl": "http://10.0.0.1:8080",
+    "SourcePath": "/backups",
+    "AuthRequired": false,
+    "Username": "",
+    "Password": "",
+    "DownloadTool": "auto",
+    "Aria2cOptions": {
+      "MaxConnectionPerServer": 1,
+      "MinSplitSize": "1M",
+      "Timeout": 300,
+      "RetryWait": 10,
+      "MaxTries": 0,
+      "_comment": "MaxTries=0 means infinite retries"
+    },
+    "WgetOptions": {
+      "Timeout": 300,
+      "Tries": 0,
+      "WaitRetry": 10,
+      "_comment": "Tries=0 means infinite retries"
+    },
+    "CurlOptions": {
+      "Timeout": 300,
+      "MaxTime": 0,
+      "RetryDelay": 10,
+      "RetryMaxTime": 0,
+      "_comment": "MaxTime=0 means no time limit"
+    },
+    "_comment": "Used when Protocol.Type = 'http'. DownloadTool: 'auto', 'aria2c', 'wget', or 'curl'"
   },
   "Transfer": {
     "SourceFile": "your-backup-file.vbk",
     "DestPath": "E:\\YourDestination",
-    "WSLDestPath": "/mnt/e/YourDestination"
+    "WSLDestPath": "/mnt/e/YourDestination",
+    "VerifyIntegrity": true,
+    "VerifyMethod": "auto",
+    "_comment": "VerifyMethod: 'auto' (try checksum file first), 'checksum-file' (require .sha256), 'rsync-compare' (if rsync available), 'skip'"
   },
   "Schedule": {
     "AllowedStartTime": "08:00",
@@ -28,8 +69,12 @@
   "Paths": {
     "LogDirectory": "C:\\Logs",
     "MotionProPath": "C:\\Program Files\\Array Networks\\MotionPro VPN Client\\MotionPro.exe",
-    "StatusFile": "C:\\Logs\\rsync_status.json",
-    "MetricsFile": "C:\\Logs\\rsync_metrics.json"
+    "Aria2cPath": "",
+    "WgetPath": "",
+    "CurlPath": "",
+    "StatusFile": "C:\\Logs\\transfer_status.json",
+    "MetricsFile": "C:\\Logs\\transfer_metrics.json",
+    "_comment": "Leave Aria2cPath/WgetPath/CurlPath empty to use auto-detection (WSL or system PATH)"
   },
   "Settings": {
     "MaxMetricsHistory": 100,
