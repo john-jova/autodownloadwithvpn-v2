@@ -1,6 +1,7 @@
 # Start-AutoDownload.ps1
 # Master startup script for automatic download system
-# Starts both the monitoring web server and rsync transfer process
+# Starts both the monitoring web server and transfer process (rsync or HTTP/HTTPS)
+# Supports multiple protocols: rsync daemon, HTTP/HTTPS
 # Designed to be run by Windows Task Scheduler at 08:00 daily
 
 param(
@@ -101,19 +102,76 @@ catch {
 
 Write-StartupLog ""
 
-# Step 2: Start Rsync Transfer
-Write-StartupLog "Step 2: Starting Rsync Transfer Process..." "INFO"
-$transferScript = Join-Path $scriptDir "Start-RsyncTransfer-Background.ps1"
+# Step 2: Determine Protocol and Start Transfer
+Write-StartupLog "Step 2: Starting File Transfer Process..." "INFO"
+
+# Determine protocol from config
+$protocol = if ($config.Protocol.Type) { $config.Protocol.Type.ToLower() } else { "rsync" }
+Write-StartupLog "  Protocol: $protocol" "INFO"
+
+# Select appropriate transfer script based on protocol
+$transferScript = switch ($protocol) {
+    "http" {
+        $scriptPath = Join-Path $scriptDir "Start-HttpTransfer-Background.ps1"
+        if (-not (Test-Path $scriptPath)) {
+            # Fallback to direct script if background version doesn't exist
+            $scriptPath = Join-Path $scriptDir "HttpTransferWithVPN.ps1"
+        }
+        Write-StartupLog "  Using HTTP/HTTPS transfer method" "INFO"
+        $scriptPath
+    }
+    "https" {
+        $scriptPath = Join-Path $scriptDir "Start-HttpTransfer-Background.ps1"
+        if (-not (Test-Path $scriptPath)) {
+            $scriptPath = Join-Path $scriptDir "HttpTransferWithVPN.ps1"
+        }
+        Write-StartupLog "  Using HTTP/HTTPS transfer method" "INFO"
+        $scriptPath
+    }
+    "rsync" {
+        $scriptPath = Join-Path $scriptDir "Start-RsyncTransfer-Background.ps1"
+        if (-not (Test-Path $scriptPath)) {
+            $scriptPath = Join-Path $scriptDir "RsyncTransferWithVPN.ps1"
+        }
+        Write-StartupLog "  Using Rsync daemon method" "INFO"
+        $scriptPath
+    }
+    default {
+        Write-StartupLog "  WARNING: Unknown protocol '$protocol', defaulting to rsync" "WARNING"
+        $scriptPath = Join-Path $scriptDir "Start-RsyncTransfer-Background.ps1"
+        if (-not (Test-Path $scriptPath)) {
+            $scriptPath = Join-Path $scriptDir "RsyncTransferWithVPN.ps1"
+        }
+        $scriptPath
+    }
+}
 
 if (-not (Test-Path $transferScript)) {
     Write-StartupLog "ERROR: Transfer script not found: $transferScript" "ERROR"
+    Write-StartupLog "Available protocols: rsync, http, https" "ERROR"
     exit 1
 }
 
+Write-StartupLog "  Script: $transferScript" "INFO"
+
 try {
-    & $transferScript -SourceFile $SourceFile -CredentialFile $CredentialFile -LogPath $LogPath
+    # Start the transfer script in background
+    if ($transferScript -like "*Background.ps1") {
+        # Background script version
+        & $transferScript -SourceFile $SourceFile -CredentialFile $CredentialFile -LogPath $LogPath
+    } else {
+        # Direct script version - start in background process
+        $configPath = if ([string]::IsNullOrEmpty($ConfigFile)) { Join-Path $scriptDir "config.json" } else { $ConfigFile }
+        Start-Process powershell.exe -ArgumentList `
+            "-NoProfile", `
+            "-ExecutionPolicy Bypass", `
+            "-File `"$transferScript`"", `
+            "-ConfigFile `"$configPath`"" `
+            -WindowStyle Hidden
+    }
+
     Start-Sleep -Seconds 2
-    Write-StartupLog "  SUCCESS: Rsync transfer started" "SUCCESS"
+    Write-StartupLog "  SUCCESS: Transfer process started" "SUCCESS"
 }
 catch {
     Write-StartupLog "  ERROR: Failed to start transfer: $_" "ERROR"
@@ -127,9 +185,12 @@ Write-StartupLog "============================================" "SUCCESS"
 Write-StartupLog ""
 Write-StartupLog "Services running:" "INFO"
 Write-StartupLog "  - Monitoring Dashboard: http://localhost:$MonitoringPort" "INFO"
-Write-StartupLog "  - Rsync Transfer: Running (check dashboard for status)" "INFO"
+Write-StartupLog "  - File Transfer ($protocol): Running (check dashboard for status)" "INFO"
 Write-StartupLog ""
 Write-StartupLog "View logs at: $LogPath" "INFO"
+Write-StartupLog "Status file: $($config.Paths.StatusFile)" "INFO"
+Write-StartupLog ""
+Write-StartupLog "To stop: Run Stop-AutoDownload.ps1" "INFO"
 Write-StartupLog ""
 
 exit 0

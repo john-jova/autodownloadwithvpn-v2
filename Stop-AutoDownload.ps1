@@ -1,6 +1,7 @@
 # Stop-AutoDownload.ps1
 # Stops all running auto-download background processes
-# This script kills PowerShell processes spawned by Task Scheduler
+# Supports both rsync and HTTP/HTTPS download protocols
+# This script kills PowerShell processes and download tools (aria2c, wget, curl, rsync)
 
 param(
     [switch]$Force,
@@ -17,9 +18,11 @@ $scriptDir = $PSScriptRoot
 # List of script names to stop
 $scriptsToStop = @(
     "RsyncTransferWithVPN.ps1",
+    "HttpTransferWithVPN.ps1",
     "Start-MonitoringServer.ps1",
     "Start-AutoDownload.ps1",
     "Start-RsyncTransfer-Background.ps1",
+    "Start-HttpTransfer-Background.ps1",
     "Start-MonitoringServer-Background.ps1"
 )
 
@@ -112,16 +115,50 @@ if ($errorCount -gt 0) {
 }
 Write-Host ""
 
-# Also check for any orphaned rsync.exe processes
-$rsyncProcesses = Get-Process -Name "rsync" -ErrorAction SilentlyContinue
+# Also stop any orphaned download tool processes
+$downloadTools = @("rsync", "aria2c", "wget", "curl")
+$orphanedProcesses = @()
 
-if ($rsyncProcesses) {
-    Write-Host "WARNING: Found $($rsyncProcesses.Count) rsync.exe process(es) still running" -ForegroundColor Yellow
-    Write-Host "These may be orphaned processes. Stop them manually if needed:" -ForegroundColor Yellow
-    foreach ($rsync in $rsyncProcesses) {
-        Write-Host "  Stop-Process -Id $($rsync.Id) -Force" -ForegroundColor Gray
+foreach ($tool in $downloadTools) {
+    $toolProcesses = Get-Process -Name $tool -ErrorAction SilentlyContinue
+    if ($toolProcesses) {
+        $orphanedProcesses += $toolProcesses
+    }
+}
+
+if ($orphanedProcesses.Count -gt 0) {
+    Write-Host "Found $($orphanedProcesses.Count) download tool process(es) still running:" -ForegroundColor Yellow
+    foreach ($proc in $orphanedProcesses) {
+        Write-Host "  [PID: $($proc.Id)] $($proc.ProcessName)" -ForegroundColor Gray
     }
     Write-Host ""
+
+    if ($Force) {
+        Write-Host "Stopping download tool processes..." -ForegroundColor Yellow
+        foreach ($proc in $orphanedProcesses) {
+            try {
+                Stop-Process -Id $proc.Id -Force -ErrorAction Stop
+                Write-Host "  [SUCCESS] Stopped PID $($proc.Id) - $($proc.ProcessName)" -ForegroundColor Green
+            }
+            catch {
+                Write-Host "  [ERROR] Failed to stop PID $($proc.Id) - $($proc.ProcessName)" -ForegroundColor Red
+            }
+        }
+    } else {
+        Write-Host "Use -Force to also stop download tool processes" -ForegroundColor Yellow
+    }
+    Write-Host ""
+}
+
+# Also try to kill WSL download processes
+Write-Host "Stopping WSL download processes..." -ForegroundColor Yellow
+foreach ($tool in $downloadTools) {
+    try {
+        wsl pkill -SIGTERM $tool 2>$null
+    }
+    catch {
+        # Silently ignore errors
+    }
 }
 
 if ($stoppedProcesses -gt 0) {
